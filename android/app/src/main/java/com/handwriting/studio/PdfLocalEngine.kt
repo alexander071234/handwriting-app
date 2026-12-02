@@ -36,12 +36,12 @@ class PdfLocalEngine(
     }
 
     private val labelRegex = Regex(
-        "(답\\s*[:：]|답변\\s*[:：]|이름\\s*[:：]|학번\\s*[:：]|날짜\\s*[:：]|" +
+        "(답\\s*[:：]|답변\\s*[:：]|이름\\s*[:：]?|학번\\s*[:：]?|제출일\\s*[:：]?|날짜\\s*[:：]?|" +
             "answer\\s*[:：]|name\\s*[:：]|date\\s*[:：]|" +
             "жауабы\\s*[:：]|аты-жөні\\s*[:：]|күні\\s*[:：])",
         RegexOption.IGNORE_CASE
     )
-    private val underscoreRegex = Regex("_{3,}|[（(]\\s{3,}[)）]|\\[?\\s{4,}\\]?")
+    private val underscoreRegex = Regex("_{3,}|[（(]\\s{3,}[)）]|\\[\\s{3,}\\]")
     private val questionRegex = Regex(
         "(^\\s*(\\d+[.)]|Q\\d+[.):]?|문제\\s*\\d*|Тапсырма\\s*\\d*)|[?？]$|서술하시오|설명하시오|작성하시오)",
         RegexOption.IGNORE_CASE
@@ -54,10 +54,12 @@ class PdfLocalEngine(
 
     private data class LineBox(
         val text: String,
+        val rawText: String,
         val x0: Float,
         val y0: Float,
         val x1: Float,
-        val y1: Float
+        val y1: Float,
+        val positions: List<TextPosition>
     )
 
     private data class Candidate(
@@ -162,7 +164,8 @@ class PdfLocalEngine(
             }
 
             override fun writeString(text: String?, textPositions: List<TextPosition>?) {
-                val t = text?.trim() ?: return
+                val raw = text ?: return
+                val t = raw.trim()
                 if (t.isEmpty() || textPositions.isNullOrEmpty()) return
                 var minX = Float.MAX_VALUE
                 var minY = Float.MAX_VALUE
@@ -174,7 +177,7 @@ class PdfLocalEngine(
                     maxX = max(maxX, tp.xDirAdj + tp.widthDirAdj)
                     maxY = max(maxY, tp.yDirAdj)
                 }
-                collected.add(LineBox(t, minX, minY, maxX, maxY))
+                collected.add(LineBox(t, raw, minX, minY, maxX, maxY, textPositions.toList()))
             }
         }
         try {
@@ -235,18 +238,59 @@ class PdfLocalEngine(
         } catch (_: Exception) {
         }
 
-        // 2. Blank lines & label spaces
-        for (line in lines) {
-            if (underscoreRegex.containsMatchIn(line.text)) {
-                add(line.x0, max(0f, line.y0 - 6f), max(line.x1, line.x0 + 120f), line.y1 + 2f, "밑줄/빈칸 영역", "blank_line", 0.90, 14)
+        // 2. Blank lines (exact paren/underscore bounds) & label spaces
+        for (idx in lines.indices) {
+            val line = lines[idx]
+            val uMatch = underscoreRegex.find(line.rawText)
+            if (uMatch != null) {
+                var bx0 = line.x0
+                var bx1 = max(line.x1, line.x0 + 120f)
+                val pos = line.positions
+                if (uMatch.range.last < pos.size) {
+                    val sPos = pos[uMatch.range.first]
+                    val ePos = pos[uMatch.range.last]
+                    bx0 = sPos.xDirAdj
+                    bx1 = ePos.xDirAdj + ePos.widthDirAdj
+                    val matchedStr = uMatch.value
+                    if (matchedStr.startsWith("(") || matchedStr.startsWith("（") || matchedStr.startsWith("[")) {
+                        bx0 += sPos.widthDirAdj + 3f
+                    }
+                    if (matchedStr.endsWith(")") || matchedStr.endsWith("）") || matchedStr.endsWith("]")) {
+                        bx1 = ePos.xDirAdj - 3f
+                    }
+                }
+                if (bx1 - bx0 > 28f) {
+                    add(bx0, max(0f, line.y0 - 4f), bx1, line.y1 + 3f, "밑줄/빈칸 영역", "blank_line", 0.92, 14)
+                }
                 continue
             }
+
+            // Split "( ... )" across adjacent chunks on the same line
+            val openIdx = line.rawText.lastIndexOf('(')
+            if (openIdx >= 0 && line.rawText.indexOf(')', openIdx) < 0 && openIdx < line.positions.size) {
+                val openPos = line.positions[openIdx]
+                val nextSameLine = lines.drop(idx + 1).firstOrNull {
+                    abs(it.y0 - line.y0) < 8f && it.x0 > openPos.xDirAdj + 40f && it.text.startsWith(")")
+                }
+                if (nextSameLine != null) {
+                    val bx0 = openPos.xDirAdj + openPos.widthDirAdj + 3f
+                    val bx1 = nextSameLine.x0 - 3f
+                    if (bx1 - bx0 > 35f) {
+                        add(bx0, max(0f, line.y0 - 4f), bx1, line.y1 + 3f, "괄호 빈칸 영역", "blank_line", 0.93, 14)
+                        continue
+                    }
+                }
+            }
+
             val m = labelRegex.find(line.text)
-            if (m != null && line.x1 < pw * 0.72f) {
-                val rx0 = min(pw * 0.90f, line.x1 + 8f)
-                val rx1 = pw * 0.92f
-                if (rx1 - rx0 > 60f) {
-                    add(rx0, max(0f, line.y0 - 3f), rx1, line.y1 + 4f, "항목 입력 (${m.value.trim()})", "label_space", 0.85, 14)
+            if (m != null && line.x1 < pw * 0.85f) {
+                val nextSameLine = lines.drop(idx + 1).firstOrNull {
+                    abs(it.y0 - line.y0) < 8f && it.x0 > line.x1 + 10f
+                }
+                val rx0 = line.x1 + 8f
+                val rx1 = if (nextSameLine != null) nextSameLine.x0 - 8f else pw * 0.90f
+                if (rx1 - rx0 > 50f) {
+                    add(rx0, max(0f, line.y0 - 3f), rx1, line.y1 + 4f, "항목 입력 (${m.value.trim()})", "label_space", 0.86, 14)
                 }
             }
         }
