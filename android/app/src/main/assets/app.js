@@ -1131,6 +1131,15 @@ $("#btn-install-app").addEventListener("click", async () => {
   $("#btn-install-app").classList.add("hidden");
 });
 
+$("#btn-check-update").addEventListener("click", () => {
+  if (window.LocalStudio?.checkUpdateManual) {
+    showToast("최신 버전을 확인하고 있습니다...");
+    window.LocalStudio.checkUpdateManual();
+  } else {
+    window.open("https://github.com/alexander071234/handwriting-app/releases/latest", "_blank", "noopener");
+  }
+});
+
 // --- Init ---
 async function init() {
   try {
@@ -1138,6 +1147,10 @@ async function init() {
       state.catalog = JSON.parse(window.LocalStudio.getCharsets());
       state.status = JSON.parse(window.LocalStudio.getProfileStatus());
       $("#btn-lan-url").textContent = "📱 패드 단독 로컬 모드";
+      if (window.LocalStudio.getAppVersion) {
+        const ver = window.LocalStudio.getAppVersion();
+        $("#btn-check-update").textContent = `🔄 v${ver} 업데이트 확인`;
+      }
     } else {
       const [catalog, status, net] = await Promise.all([
         fetchJSON("/api/charsets"),

@@ -128,18 +128,26 @@ class MainActivity : AppCompatActivity() {
         return uri.lastPathSegment
     }
 
-    private fun checkGitHubUpdate() {
+    private fun checkGitHubUpdate(manual: Boolean = false) {
         val repo = "alexander071234/handwriting-app"
         thread {
             try {
                 val conn = URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection
-                conn.connectTimeout = 4000
-                conn.readTimeout = 4000
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
                 conn.setRequestProperty("Accept", "application/vnd.github+json")
-                if (conn.responseCode != 200) return@thread
+                if (conn.responseCode != 200) {
+                    if (manual) {
+                        runOnUiThread {
+                            Toast.makeText(this, "GitHub 릴리스 페이지를 엽니다.", Toast.LENGTH_SHORT).show()
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/$repo/releases/latest")))
+                        }
+                    }
+                    return@thread
+                }
                 val json = JSONObject(conn.inputStream.bufferedReader().readText())
                 val tag = json.optString("tag_name", "").removePrefix("v")
-                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1"
+                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.6"
                 if (tag.isNotBlank() && tag != current) {
                     val assets = json.optJSONArray("assets")
                     var apkUrl = json.optString("html_url", "")
@@ -158,13 +166,33 @@ class MainActivity : AppCompatActivity() {
                                 .show()
                         }
                     }
+                } else if (manual) {
+                    runOnUiThread {
+                        Toast.makeText(this, "현재 최신 버전(v$current)입니다!", Toast.LENGTH_SHORT).show()
+                    }
                 }
             } catch (_: Exception) {
+                if (manual) {
+                    runOnUiThread {
+                        Toast.makeText(this, "버전 확인 실패: 인터넷 연결을 확인하세요.", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
     }
 
     inner class LocalStudioBridge {
+        @JavascriptInterface
+        fun getAppVersion(): String = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.6"
+        } catch (_: Exception) {
+            "1.0.6"
+        }
+
+        @JavascriptInterface
+        fun checkUpdateManual() {
+            checkGitHubUpdate(manual = true)
+        }
         @JavascriptInterface
         fun getCharsets(): String = CharsetsAndSufficiency.getCatalogJson().toString()
 

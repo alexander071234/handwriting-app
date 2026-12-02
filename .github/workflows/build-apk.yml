@@ -31,23 +31,23 @@ jobs:
         working-directory: android
         run: |
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.5.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.6.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HandwritingStudio-v1.0.5-APK
-          path: HandwritingStudio-v1.0.5.apk
+          name: HandwritingStudio-v1.0.6-APK
+          path: HandwritingStudio-v1.0.6.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.5
-          name: "HandwritingStudio v1.0.5 (기준선 Y축 일직선 정렬 · 초밀착 자간 최적화)"
+          tag_name: v1.0.6
+          name: "HandwritingStudio v1.0.6 (앱 내 수동 최신 버전 확인/다운로드 버튼 추가)"
           body: |
-            ### ✍️ HandwritingStudio v1.0.5 (`HandwritingStudio-v1.0.5.apk`)
-            - **글자 하단 Y축 기준선(Baseline) 고정:** 학습 시 위아래로 들쭉날쭉 입력된 글자도 출력 시 하단 Y축이 일직선으로 깔끔하게 정렬됩니다.
-            - **자연스러운 밀착 자간:** 글자 간 불필요한 공백을 대폭 줄여(`0.025*fs`) 겹치지 않으면서도 자연스러운 손글씨 간격으로 출력됩니다.
-          files: HandwritingStudio-v1.0.5.apk
+            ### ✍️ HandwritingStudio v1.0.6 (`HandwritingStudio-v1.0.6.apk`)
+            - **최신 버전 확인/다운로드 버튼 추가:** 상단 바의 `🔄 v1.0.6 업데이트 확인` 버튼을 누르면 언제든 GitHub Releases에서 최신 버전을 확인하고 바로 다운로드할 수 있습니다.
+            - 기준선 Y축 고정 + 초밀착 자간 + 괄호 안 정밀 좌표 유지
+          files: HandwritingStudio-v1.0.6.apk
           prerelease: false
           make_latest: true
