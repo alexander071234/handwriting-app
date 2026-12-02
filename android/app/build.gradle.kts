@@ -11,11 +11,21 @@ android {
         applicationId = "com.handwriting.studio"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        create("shared") {
+            storeFile = file("studio-signing.p12")
+            storePassword = "handwriting_studio_key"
+            keyAlias = "handwriting"
+            keyPassword = "handwriting_studio_key"
+            storeType = "PKCS12"
         }
     }
 
@@ -26,9 +36,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("shared")
         }
         debug {
+            signingConfig = signingConfigs.getByName("shared")
             isDebuggable = true
         }
     }

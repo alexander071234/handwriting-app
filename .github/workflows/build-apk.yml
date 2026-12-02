@@ -31,25 +31,24 @@ jobs:
         working-directory: android
         run: |
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.2.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HandwritingStudio-v1.0.1-APK
-          path: HandwritingStudio-v1.0.1.apk
+          name: HandwritingStudio-v1.0.2-APK
+          path: HandwritingStudio-v1.0.2.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: "HandwritingStudio v1.0.1 (PC 서버 불필요 · 패드 단독 실행 APK)"
+          tag_name: v1.0.2
+          name: "HandwritingStudio v1.0.2 (고정 서명 키 적용 · 이후 무충돌 덮어쓰기 업데이트)"
           body: |
-            ### ✍️ HandwritingStudio v1.0.1 (`HandwritingStudio-v1.0.1.apk`)
-            - **패드 단독 로컬 실행 지원:** PC 서버 실행 및 Wi-Fi 연결 없이 태블릿 자체에서 PDF 분석·필기체 합성·PDF 저장까지 모두 동작합니다.
-            - 한국어(자모 조합)·English·Қазақша 필기체 수집 및 충분도 판별
-            - 스타일러스 펜 전용 모드(팜 리젝션) & ChatGPT 2중 영역 감지 JSON 연동
-            - GitHub Releases 기반 앱 내 업데이트 알림 지원
-          files: HandwritingStudio-v1.0.1.apk
+            ### ✍️ HandwritingStudio v1.0.2 (`HandwritingStudio-v1.0.2.apk`)
+            - **고정 서명 키(`studio-signing.p12`) 적용:** GitHub Actions 빌드마다 서명이 달라져 기존 앱과 충돌하던 문제를 해결했습니다.
+            - *(안내: 이전 `v1.0.0` 또는 `v1.0.1`이 설치된 경우 이번 1회만 기존 앱을 삭제한 뒤 `v1.0.2`를 설치해 주세요. 이후 버전부터는 삭제 없이 바로 덮어쓰기 업데이트됩니다!)*
+            - PC 서버 불필요 · 패드 단독 실행 지원
+          files: HandwritingStudio-v1.0.2.apk
           prerelease: false
           make_latest: true
