@@ -1,31 +1,26 @@
 package com.handwriting.studio
 
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.util.Base64
-import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
-import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -35,20 +30,42 @@ import kotlin.concurrent.thread
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private lateinit var handwriting: HandwritingEngine
+    private lateinit var pdfEngine: PdfLocalEngine
 
-    private val prefs by lazy { getSharedPreferences("handwriting_prefs", MODE_PRIVATE) }
-
-    private val fileChooserLauncher =
+    private val pdfPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            val results = if (uri != null) arrayOf(uri) else null
-            filePathCallback?.onReceiveValue(results)
-            filePathCallback = null
+            if (uri == null) return@registerForActivityResult
+            val name = queryFileName(uri) ?: "assignment.pdf"
+            thread {
+                try {
+                    val meta = pdfEngine.analyzePdfUri(uri, name)
+                    val payload = JSONObject.quote(meta.toString())
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.__onLocalPdfAnalyzed && window.__onLocalPdfAnalyzed($payload);", null)
+                    }
+                } catch (e: Exception) {
+                    val err = JSONObject.quote(e.message ?: "PDF 분석 실패")
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.__onLocalPdfError && window.__onLocalPdfError($err);", null)
+                    }
+                }
+            }
         }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        handwriting = HandwritingEngine(this)
+        pdfEngine = PdfLocalEngine(this, handwriting)
+
+        val pdfDir = File(filesDir, "pdfs").apply { mkdirs() }
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/static/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/pdfs/", WebViewAssetLoader.InternalStoragePathHandler(this, pdfDir))
+            .build()
 
         val root = FrameLayout(this)
         webView = WebView(this).apply {
@@ -60,20 +77,26 @@ class MainActivity : AppCompatActivity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
             settings.allowContentAccess = true
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
 
-            addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+            addJavascriptInterface(LocalStudioBridge(), "LocalStudio")
 
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val url = request?.url ?: return null
+                    return assetLoader.shouldInterceptRequest(url)
+                }
+
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?
                 ): Boolean {
                     val url = request?.url?.toString() ?: return false
                     val host = request.url.host ?: ""
-                    // Open ChatGPT / Google OAuth in the device's default browser
                     if (host.contains("chatgpt.com") || host.contains("openai.com") || host.contains("google.com")) {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         return true
@@ -82,36 +105,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            webChromeClient = object : WebChromeClient() {
-                override fun onShowFileChooser(
-                    webView: WebView?,
-                    filePathCallback: ValueCallback<Array<Uri>>?,
-                    fileChooserParams: FileChooserParams?
-                ): Boolean {
-                    this@MainActivity.filePathCallback?.onReceiveValue(null)
-                    this@MainActivity.filePathCallback = filePathCallback
-                    fileChooserLauncher.launch(arrayOf("application/pdf", "*/*"))
-                    return true
-                }
-            }
+            webChromeClient = WebChromeClient()
         }
         root.addView(webView)
-
-        // Floating server settings button in bottom-left corner
-        val settingsBtn = ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_menu_manage)
-            alpha = 0.72f
-            setBackgroundColor(0xFFE8EDF7.toInt())
-            val size = (44 * resources.displayMetrics.density).toInt()
-            layoutParams = FrameLayout.LayoutParams(size, size).apply {
-                gravity = Gravity.BOTTOM or Gravity.START
-                val m = (14 * resources.displayMetrics.density).toInt()
-                setMargins(m, m, m, m)
-            }
-            setOnClickListener { promptServerUrl() }
-        }
-        root.addView(settingsBtn)
-
         setContentView(root)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -120,38 +116,16 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        val savedUrl = prefs.getString("server_url", null)
-        if (savedUrl.isNullOrBlank()) {
-            promptServerUrl(initial = true)
-        } else {
-            webView.loadUrl(savedUrl)
-        }
-
+        webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
         checkGitHubUpdate()
     }
 
-    private fun promptServerUrl(initial: Boolean = false) {
-        val current = prefs.getString("server_url", "http://192.168.0.10:8000") ?: ""
-        val input = EditText(this).apply {
-            setText(current)
-            hint = "http://192.168.x.x:8000"
+    private fun queryFileName(uri: Uri): String? {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) return cursor.getString(idx)
         }
-        val builder = AlertDialog.Builder(this)
-            .setTitle("PC / 서버 주소 설정")
-            .setMessage("PC에서 실행한 HandwritingApp 주소(예: http://192.168.0.10:8000)를 입력하세요.")
-            .setView(input)
-            .setPositiveButton("연결") { _, _ ->
-                var url = input.text.toString().trim()
-                if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                    url = "http://$url"
-                }
-                prefs.edit().putString("server_url", url).apply()
-                webView.loadUrl(url)
-            }
-        if (!initial) {
-            builder.setNegativeButton("취소", null)
-        }
-        builder.show()
+        return uri.lastPathSegment
     }
 
     private fun checkGitHubUpdate() {
@@ -163,10 +137,9 @@ class MainActivity : AppCompatActivity() {
                 conn.readTimeout = 4000
                 conn.setRequestProperty("Accept", "application/vnd.github+json")
                 if (conn.responseCode != 200) return@thread
-                val body = conn.inputStream.bufferedReader().readText()
-                val json = JSONObject(body)
+                val json = JSONObject(conn.inputStream.bufferedReader().readText())
                 val tag = json.optString("tag_name", "").removePrefix("v")
-                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1"
                 if (tag.isNotBlank() && tag != current) {
                     val assets = json.optJSONArray("assets")
                     var apkUrl = json.optString("html_url", "")
@@ -191,37 +164,102 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    inner class AndroidBridge {
+    inner class LocalStudioBridge {
         @JavascriptInterface
-        fun saveBase64File(base64Data: String, fileName: String, mimeType: String) {
-            try {
-                val cleanBase64 = base64Data.substringAfter(",")
-                val bytes = Base64.decode(cleanBase64, Base64.DEFAULT)
+        fun getCharsets(): String = CharsetsAndSufficiency.getCatalogJson().toString()
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val values = ContentValues().apply {
-                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                        put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                    }
-                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    if (uri != null) {
-                        contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    }
-                } else {
-                    @Suppress("DEPRECATION")
-                    val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    dir.mkdirs()
-                    File(dir, fileName).writeBytes(bytes)
-                }
+        @JavascriptInterface
+        fun getProfileStatus(): String = handwriting.getProfileStatus("default").toString()
 
-                runOnUiThread {
-                    Toast.makeText(this@MainActivity, "다운로드 폴더에 저장됨: $fileName", Toast.LENGTH_LONG).show()
-                }
+        @JavascriptInterface
+        fun addGlyph(charStr: String, strokesJson: String): String {
+            return try {
+                val sample = handwriting.addGlyphSample("default", charStr, JSONArray(strokesJson))
+                JSONObject().apply {
+                    put("sample", sample)
+                    put("status", handwriting.getProfileStatus("default"))
+                }.toString()
             } catch (e: Exception) {
+                JSONObject().put("error", e.message ?: "저장 실패").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun deleteGlyph(charStr: String): String {
+            val removed = handwriting.deleteCharSamples("default", charStr)
+            return JSONObject().apply {
+                put("removed", removed)
+                put("status", handwriting.getProfileStatus("default"))
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun renderPreview(
+            text: String,
+            inkColor: String,
+            jitter: Double,
+            fontSize: Int,
+            width: Int,
+            height: Int
+        ): String {
+            val (pngBytes, missing) = handwriting.renderPreviewPngBytes(
+                text, width, height, fontSize, inkColor, jitter.toFloat()
+            )
+            val b64 = Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+            return JSONObject().apply {
+                put("image_data_url", "data:image/png;base64,$b64")
+                put("missing", JSONArray(missing))
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun pickAndAnalyzePdf() {
+            runOnUiThread {
+                pdfPickerLauncher.launch(arrayOf("application/pdf"))
+            }
+        }
+
+        @JavascriptInterface
+        fun previewComposite(
+            docId: String,
+            pageIndex: Int,
+            regionsJson: String,
+            inkColor: String,
+            jitter: Double
+        ): String {
+            val (pngBytes, missing) = pdfEngine.previewCompositePng(
+                docId, pageIndex, JSONArray(regionsJson), inkColor, jitter.toFloat()
+            )
+            val b64 = Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+            return JSONObject().apply {
+                put("image_data_url", "data:image/png;base64,$b64")
+                put("missing", JSONArray(missing))
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun exportPdf(
+            docId: String,
+            filename: String,
+            regionsJson: String,
+            inkColor: String,
+            jitter: Double
+        ): String {
+            return try {
+                val outName = "handwritten_${filename.ifBlank { "output.pdf" }}"
+                val missing = pdfEngine.exportHandwrittenPdfToDownloads(
+                    docId, outName, JSONArray(regionsJson), inkColor, jitter.toFloat()
+                )
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity, "저장 실패: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "다운로드 폴더에 저장됨: $outName", Toast.LENGTH_LONG).show()
                 }
+                JSONObject().apply {
+                    put("ok", true)
+                    put("filename", outName)
+                    put("missing", JSONArray(missing))
+                }.toString()
+            } catch (e: Exception) {
+                JSONObject().put("error", e.message ?: "PDF 내보내기 실패").toString()
             }
         }
     }

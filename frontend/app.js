@@ -270,11 +270,17 @@ async function saveCurrentGlyph(advance = false) {
     return;
   }
   try {
-    const res = await fetchJSON(`/api/profile/${PROFILE_ID}/glyph`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ char: state.currentChar, strokes: state.strokes }),
-    });
+    let res;
+    if (window.LocalStudio) {
+      res = JSON.parse(window.LocalStudio.addGlyph(state.currentChar, JSON.stringify(state.strokes)));
+      if (res.error) throw new Error(res.error);
+    } else {
+      res = await fetchJSON(`/api/profile/${PROFILE_ID}/glyph`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ char: state.currentChar, strokes: state.strokes }),
+      });
+    }
     state.status = res.status;
     renderSufficiency();
     renderCharsetGroups();
@@ -293,9 +299,11 @@ $("#btn-save-next").addEventListener("click", () => saveCurrentGlyph(true));
 
 $("#btn-delete-char").addEventListener("click", async () => {
   try {
-    const res = await fetchJSON(`/api/profile/${PROFILE_ID}/glyph/${encodeURIComponent(state.currentChar)}`, {
-      method: "DELETE",
-    });
+    const res = window.LocalStudio
+      ? JSON.parse(window.LocalStudio.deleteGlyph(state.currentChar))
+      : await fetchJSON(`/api/profile/${PROFILE_ID}/glyph/${encodeURIComponent(state.currentChar)}`, {
+          method: "DELETE",
+        });
     state.status = res.status;
     renderSufficiency();
     renderCharsetGroups();
@@ -310,16 +318,32 @@ $("#btn-render-preview").addEventListener("click", async () => {
   const text = $("#preview-text").value.trim();
   if (!text) return;
   try {
-    const res = await fetch(`/api/profile/${PROFILE_ID}/preview`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, ink_color: $("#pdf-ink-color").value, jitter: parseFloat($("#pdf-jitter").value) }),
-    });
-    if (!res.ok) throw new Error("미리보기 생성 실패");
-    const missingHeader = res.headers.get("X-Missing-Chars");
-    const missing = missingHeader ? JSON.parse(missingHeader) : [];
-    const blob = await res.blob();
-    $("#preview-img").src = URL.createObjectURL(blob);
+    let missing = [];
+    if (window.LocalStudio) {
+      const res = JSON.parse(
+        window.LocalStudio.renderPreview(
+          text,
+          $("#pdf-ink-color").value,
+          parseFloat($("#pdf-jitter").value),
+          28,
+          760,
+          220
+        )
+      );
+      $("#preview-img").src = res.image_data_url;
+      missing = res.missing || [];
+    } else {
+      const res = await fetch(`/api/profile/${PROFILE_ID}/preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, ink_color: $("#pdf-ink-color").value, jitter: parseFloat($("#pdf-jitter").value) }),
+      });
+      if (!res.ok) throw new Error("미리보기 생성 실패");
+      const missingHeader = res.headers.get("X-Missing-Chars");
+      missing = missingHeader ? JSON.parse(missingHeader) : [];
+      const blob = await res.blob();
+      $("#preview-img").src = URL.createObjectURL(blob);
+    }
 
     const warnEl = $("#preview-missing");
     if (missing.length > 0) {
@@ -334,6 +358,42 @@ $("#btn-render-preview").addEventListener("click", async () => {
 });
 
 // --- PDF Workspace ---
+function _applyAnalyzedPdf(data) {
+  state.pdfDoc = data;
+  state.currentPage = 0;
+  state.compositePreviewMode = false;
+  state.regions = data.regions || [];
+  state.selectedRegionId = state.regions[0]?.id || null;
+
+  $("#pdf-filename").textContent = `${data.filename} (${data.page_count}페이지 · ${state.regions.length}개 영역 감지됨)`;
+  $("#pdf-workspace").classList.remove("hidden");
+  $("#btn-export-pdf").disabled = false;
+  renderPdfPage();
+  showToast(`PDF 분석 완료! 작성 가능 영역 ${state.regions.length}개를 찾았습니다.`);
+}
+
+window.__onLocalPdfAnalyzed = (jsonStr) => {
+  try {
+    _applyAnalyzedPdf(JSON.parse(jsonStr));
+  } catch (err) {
+    $("#pdf-filename").textContent = "분석 실패";
+    showToast(`PDF 오류: ${err.message}`);
+  }
+};
+
+window.__onLocalPdfError = (msg) => {
+  $("#pdf-filename").textContent = "분석 실패";
+  showToast(`PDF 오류: ${msg}`);
+};
+
+$('label[for="pdf-file-input"]').addEventListener("click", (e) => {
+  if (window.LocalStudio?.pickAndAnalyzePdf) {
+    e.preventDefault();
+    $("#pdf-filename").textContent = "PDF 분석 중...";
+    window.LocalStudio.pickAndAnalyzePdf();
+  }
+});
+
 $("#pdf-file-input").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
@@ -343,16 +403,7 @@ $("#pdf-file-input").addEventListener("change", async (e) => {
 
   try {
     const data = await fetchJSON("/api/pdf/analyze", { method: "POST", body: fd });
-    state.pdfDoc = data;
-    state.currentPage = 0;
-    state.regions = data.regions || [];
-    state.selectedRegionId = state.regions[0]?.id || null;
-
-    $("#pdf-filename").textContent = `${data.filename} (${data.page_count}페이지 · ${state.regions.length}개 영역 감지됨)`;
-    $("#pdf-workspace").classList.remove("hidden");
-    $("#btn-export-pdf").disabled = false;
-    renderPdfPage();
-    showToast(`PDF 분석 완료! 작성 가능 영역 ${state.regions.length}개를 찾았습니다.`);
+    _applyAnalyzedPdf(data);
   } catch (err) {
     $("#pdf-filename").textContent = "분석 실패";
     showToast(`PDF 오류: ${err.message}`);
@@ -367,19 +418,32 @@ async function renderPdfPage() {
     $("#pdf-overlay").classList.add("hidden");
     $("#btn-composite-preview").textContent = "✏️ 영역 편집으로 돌아가기";
     try {
-      const res = await fetch(`/api/pdf/${state.pdfDoc.doc_id}/preview-composite/${state.currentPage}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          regions: state.regions,
-          profile_id: PROFILE_ID,
-          ink_color: $("#pdf-ink-color").value,
-          jitter: parseFloat($("#pdf-jitter").value),
-        }),
-      });
-      if (!res.ok) throw new Error("미리보기 생성 실패");
-      const blob = await res.blob();
-      $("#pdf-page-img").src = URL.createObjectURL(blob);
+      if (window.LocalStudio) {
+        const res = JSON.parse(
+          window.LocalStudio.previewComposite(
+            state.pdfDoc.doc_id,
+            state.currentPage,
+            JSON.stringify(state.regions),
+            $("#pdf-ink-color").value,
+            parseFloat($("#pdf-jitter").value)
+          )
+        );
+        $("#pdf-page-img").src = res.image_data_url;
+      } else {
+        const res = await fetch(`/api/pdf/${state.pdfDoc.doc_id}/preview-composite/${state.currentPage}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            regions: state.regions,
+            profile_id: PROFILE_ID,
+            ink_color: $("#pdf-ink-color").value,
+            jitter: parseFloat($("#pdf-jitter").value),
+          }),
+        });
+        if (!res.ok) throw new Error("미리보기 생성 실패");
+        const blob = await res.blob();
+        $("#pdf-page-img").src = URL.createObjectURL(blob);
+      }
     } catch (err) {
       showToast(err.message);
       state.compositePreviewMode = false;
@@ -621,34 +685,49 @@ $("#btn-export-pdf").addEventListener("click", async () => {
     return;
   }
   try {
-    const res = await fetch(`/api/pdf/${state.pdfDoc.doc_id}/export`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        regions: state.regions,
-        profile_id: PROFILE_ID,
-        ink_color: $("#pdf-ink-color").value,
-        jitter: parseFloat($("#pdf-jitter").value),
-      }),
-    });
-    if (!res.ok) throw new Error("PDF 생성 실패");
-
-    const missingHeader = res.headers.get("X-Missing-Chars");
-    const missing = missingHeader ? JSON.parse(missingHeader) : [];
-    const blob = await res.blob();
-    const outName = `handwritten_${state.pdfDoc.filename || "output.pdf"}`;
-
-    if (window.AndroidBridge?.saveBase64File) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        window.AndroidBridge.saveBase64File(reader.result, outName, "application/pdf");
-      };
-      reader.readAsDataURL(blob);
+    let missing = [];
+    if (window.LocalStudio) {
+      const res = JSON.parse(
+        window.LocalStudio.exportPdf(
+          state.pdfDoc.doc_id,
+          state.pdfDoc.filename || "output.pdf",
+          JSON.stringify(state.regions),
+          $("#pdf-ink-color").value,
+          parseFloat($("#pdf-jitter").value)
+        )
+      );
+      if (res.error) throw new Error(res.error);
+      missing = res.missing || [];
     } else {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = outName;
-      a.click();
+      const res = await fetch(`/api/pdf/${state.pdfDoc.doc_id}/export`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          regions: state.regions,
+          profile_id: PROFILE_ID,
+          ink_color: $("#pdf-ink-color").value,
+          jitter: parseFloat($("#pdf-jitter").value),
+        }),
+      });
+      if (!res.ok) throw new Error("PDF 생성 실패");
+
+      const missingHeader = res.headers.get("X-Missing-Chars");
+      missing = missingHeader ? JSON.parse(missingHeader) : [];
+      const blob = await res.blob();
+      const outName = `handwritten_${state.pdfDoc.filename || "output.pdf"}`;
+
+      if (window.AndroidBridge?.saveBase64File) {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          window.AndroidBridge.saveBase64File(reader.result, outName, "application/pdf");
+        };
+        reader.readAsDataURL(blob);
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = outName;
+        a.click();
+      }
     }
 
     if (missing.length > 0) {
@@ -925,18 +1004,24 @@ $("#btn-install-app").addEventListener("click", async () => {
 // --- Init ---
 async function init() {
   try {
-    const [catalog, status, net] = await Promise.all([
-      fetchJSON("/api/charsets"),
-      fetchJSON(`/api/profile/${PROFILE_ID}/status`),
-      fetchJSON("/api/network-info").catch(() => null),
-    ]);
-    state.catalog = catalog;
-    state.status = status;
-    if (net?.url) {
-      state.lanUrl = net.url;
-      $("#btn-lan-url").textContent = `📱 패드 접속: ${net.url}`;
+    if (window.LocalStudio) {
+      state.catalog = JSON.parse(window.LocalStudio.getCharsets());
+      state.status = JSON.parse(window.LocalStudio.getProfileStatus());
+      $("#btn-lan-url").textContent = "📱 패드 단독 로컬 모드";
     } else {
-      $("#btn-lan-url").textContent = "📱 패드 접속 (같은 Wi-Fi)";
+      const [catalog, status, net] = await Promise.all([
+        fetchJSON("/api/charsets"),
+        fetchJSON(`/api/profile/${PROFILE_ID}/status`),
+        fetchJSON("/api/network-info").catch(() => null),
+      ]);
+      state.catalog = catalog;
+      state.status = status;
+      if (net?.url) {
+        state.lanUrl = net.url;
+        $("#btn-lan-url").textContent = `📱 패드 접속: ${net.url}`;
+      } else {
+        $("#btn-lan-url").textContent = "📱 패드 접속 (같은 Wi-Fi)";
+      }
     }
     renderSufficiency();
     renderCharsetGroups();

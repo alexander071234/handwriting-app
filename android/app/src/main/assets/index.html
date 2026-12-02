@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#3b66f5" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+  <title>필기체 과제 스튜디오</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">✍️</span>
+      <div>
+        <h1>필기체 과제 스튜디오</h1>
+        <p class="subtitle">한국어 · English · Қазақша 필기체 수집 &amp; PDF 과제 자동 작성</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button id="btn-install-app" class="lan-pill hidden">📲 패드 앱으로 설치</button>
+      <button id="btn-lan-url" class="lan-pill" title="같은 Wi-Fi의 패드/태블릿에서 이 주소로 접속하세요">📱 패드 접속 주소</button>
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="collect">1. 필기체 수집 &amp; 충분도</button>
+        <button class="tab-btn" data-tab="pdf">2. PDF 분석 &amp; 작성</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: HANDWRITING COLLECTION & SUFFICIENCY -->
+    <section id="tab-collect" class="tab-panel active">
+      <!-- Overall Sufficiency Banner -->
+      <div class="card overall-card">
+        <div class="overall-header">
+          <div>
+            <span id="overall-badge" class="badge badge-insufficient">필기체 수집 필요</span>
+            <h2 id="overall-title">자료 충분도 현황</h2>
+            <p id="overall-guidance" class="muted">언어별 필수 글자를 입력하면 충분 여부를 실시간으로 알려드립니다.</p>
+          </div>
+          <div class="overall-stats">
+            <div class="stat-box">
+              <span class="stat-num" id="stat-total-samples">0</span>
+              <span class="stat-lbl">총 샘플 수</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-num" id="stat-unique-chars">0</span>
+              <span class="stat-lbl">수집된 글자</span>
+            </div>
+          </div>
+        </div>
+        <div id="lang-sufficiency-grid" class="lang-grid"></div>
+      </div>
+
+      <div class="studio-layout">
+        <!-- Left: Character Selector -->
+        <div class="card char-panel">
+          <div class="panel-header">
+            <h3>문자 선택</h3>
+            <div class="lang-tabs">
+              <button class="lang-tab active" data-lang="ko">한국어</button>
+              <button class="lang-tab" data-lang="en">English</button>
+              <button class="lang-tab" data-lang="kk">Қазақша</button>
+            </div>
+          </div>
+          <div class="quick-actions">
+            <button id="btn-next-missing" class="btn btn-primary btn-sm">다음 미입력 글자로 이동 →</button>
+          </div>
+          <div id="charset-groups" class="charset-groups"></div>
+        </div>
+
+        <!-- Right: Drawing Canvas & Live Preview -->
+        <div class="right-col">
+          <div class="card draw-card">
+            <div class="draw-header">
+              <div>
+                <span class="muted">현재 입력 글자</span>
+                <div class="current-char-row">
+                  <span id="current-char-display" class="current-char">ㄱ</span>
+                  <span id="current-char-count" class="badge badge-neutral">0회 입력됨</span>
+                </div>
+              </div>
+              <div class="draw-controls">
+                <label class="pen-toggle" title="Apple Pencil / S-Pen 사용 시 손바닥 터치를 무시합니다">
+                  <input type="checkbox" id="chk-pen-only" />
+                  <span>✏️ 펜 전용</span>
+                </label>
+                <button id="btn-undo" class="btn btn-secondary btn-sm">되돌리기</button>
+                <button id="btn-clear" class="btn btn-secondary btn-sm">지우기</button>
+                <button id="btn-delete-char" class="btn btn-danger btn-sm">샘플 삭제</button>
+              </div>
+            </div>
+
+            <div class="canvas-wrapper">
+              <canvas id="draw-canvas" width="360" height="360"></canvas>
+              <div id="canvas-ghost" class="canvas-ghost">ㄱ</div>
+            </div>
+
+            <div class="draw-footer">
+              <span class="hint">마우스, 터치, 스타일러스 펜으로 칸 안에 자연스럽게 써 주세요. (권장: 글자당 1~2회 이상)</span>
+              <div class="save-btns">
+                <button id="btn-save-glyph" class="btn btn-secondary">저장</button>
+                <button id="btn-save-next" class="btn btn-primary">저장 후 다음 글자 →</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card preview-card">
+            <div class="panel-header">
+              <h3>내 필기체 문장 미리보기</h3>
+              <button id="btn-render-preview" class="btn btn-primary btn-sm">미리보기 생성</button>
+            </div>
+            <textarea id="preview-text" rows="2" placeholder="한국어, English, Қазақша 문장을 입력해 보세요...">안녕하세요! Hello World. Сәлем Қазақстан!</textarea>
+            <div class="preview-result">
+              <img id="preview-img" alt="필기체 미리보기" />
+              <p id="preview-missing" class="warning-text hidden"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PDF ANALYZER & HANDWRITING EXPORT -->
+    <section id="tab-pdf" class="tab-panel">
+      <div class="card pdf-toolbar">
+        <div class="upload-group">
+          <label for="pdf-file-input" class="btn btn-primary">📄 PDF 파일 업로드</label>
+          <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" class="hidden" />
+          <span id="pdf-filename" class="muted">업로드된 PDF가 없습니다.</span>
+        </div>
+
+        <div class="pdf-options">
+          <label>잉크:
+            <select id="pdf-ink-color">
+              <option value="black">검정 볼펜</option>
+              <option value="blue">파랑 볼펜</option>
+              <option value="navy">네이비</option>
+              <option value="pencil">연필</option>
+            </select>
+          </label>
+          <label>자연스러움:
+            <input id="pdf-jitter" type="range" min="0" max="1" step="0.05" value="0.35" />
+          </label>
+          <button id="btn-export-pdf" class="btn btn-success" disabled>⬇️ 필기체 PDF 내보내기</button>
+        </div>
+      </div>
+
+      <div id="pdf-workspace" class="pdf-workspace hidden">
+        <!-- Left: Interactive PDF Page -->
+        <div class="card pdf-viewer-card">
+          <div class="viewer-controls">
+            <div class="page-nav">
+              <button id="btn-prev-page" class="btn btn-secondary btn-sm">◀ 이전</button>
+              <span id="page-indicator">1 / 1</span>
+              <button id="btn-next-page" class="btn btn-secondary btn-sm">다음 ▶</button>
+            </div>
+            <div class="viewer-actions">
+              <button id="btn-composite-preview" class="btn btn-secondary btn-sm">👁️ 필기체 미리보기</button>
+              <button id="btn-toggle-add-box" class="btn btn-secondary btn-sm">+ 직접 영역 그리기</button>
+            </div>
+          </div>
+
+          <div id="pdf-stage" class="pdf-stage">
+            <img id="pdf-page-img" alt="PDF 페이지" draggable="false" />
+            <div id="pdf-overlay" class="pdf-overlay"></div>
+          </div>
+          <p class="hint">영역을 드래그해 위치를 옮기거나 오른쪽 아래 모서리로 크기를 조절할 수 있습니다. (2중 체크 후 '👁️ 필기체 미리보기'로 최종 확인)</p>
+        </div>
+
+        <!-- Right: Detected Regions List & Editor -->
+        <div class="card regions-panel">
+          <div class="panel-header">
+            <h3>감지된 작성 영역 (<span id="region-count">0</span>)</h3>
+          </div>
+          <div id="regions-list" class="regions-list"></div>
+          <div id="region-editor" class="region-editor hidden">
+            <h4 id="editor-label">영역 편집</h4>
+            <p id="editor-context" class="muted" style="margin-bottom:6px;"></p>
+            <label>작성할 내용 (한국어 / English / Қазақша)
+              <textarea id="editor-text" rows="5" placeholder="이 칸에 들어갈 과제 답안을 입력하세요..."></textarea>
+            </label>
+            <div class="editor-row">
+              <label>글자 크기 (pt)
+                <input id="editor-font-size" type="number" min="8" max="48" value="15" />
+              </label>
+              <button id="btn-delete-region" class="btn btn-danger btn-sm">영역 삭제</button>
+            </div>
+          </div>
+
+          <div class="gpt-bridge">
+            <div class="panel-header" style="margin-bottom:6px;">
+              <h4>🤖 ChatGPT 2중 영역 감지 &amp; 답안</h4>
+              <button id="btn-custom-gpt-modal" class="btn btn-secondary btn-sm">⚙️ 전용 GPT 지침서</button>
+            </div>
+            <p class="muted">1차 감지 결과를 포함해 GPT에 넘기면, 누락된 문제 위치(좌표)와 답안을 JSON으로 한 번에 받아옵니다.</p>
+            <div class="gpt-controls">
+              <select id="gpt-lang">
+                <option value="auto">문제 언어에 맞춰 작성</option>
+                <option value="ko">한국어로 작성</option>
+                <option value="en">English로 작성</option>
+                <option value="kk">Қазақша 작성</option>
+              </select>
+              <button id="btn-copy-gpt-prompt" class="btn btn-secondary btn-sm">📋 질문 복사</button>
+              <button id="btn-open-chatgpt" class="btn btn-primary btn-sm">🌐 복사 후 ChatGPT</button>
+            </div>
+            <textarea id="gpt-response-input" rows="4" placeholder="ChatGPT가 준 JSON 또는 [#1] 답변을 여기에 붙여넣으세요..."></textarea>
+            <div class="gpt-apply-row">
+              <select id="gpt-apply-mode">
+                <option value="merge">기존과 병합 (누락 추가 + 채우기)</option>
+                <option value="replace">GPT 결과로 영역 전체 교체</option>
+              </select>
+              <button id="btn-apply-gpt" class="btn btn-success btn-sm">📥 일괄 적용</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Custom GPT Instructions Modal -->
+  <div id="custom-gpt-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="panel-header">
+        <h3>⚙️ 나만의 Custom GPT 전용 지침서</h3>
+        <button id="btn-close-modal" class="btn btn-secondary btn-sm">닫기</button>
+      </div>
+      <p class="muted" style="margin-bottom:10px;">
+        ChatGPT의 <strong>"GPT 탐색 → 만들기(Custom GPT)"</strong> 지침(Instructions)에 아래 내용을 한 번만 복사해 붙여넣으세요. 이후에는 PDF만 올리고 "풀어줘"라고 하면 바로 앱용 JSON이 나옵니다.
+      </p>
+      <textarea id="custom-gpt-instructions" rows="12" readonly></textarea>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
+        <button id="btn-copy-custom-gpt" class="btn btn-primary btn-sm">📋 지침서 복사</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

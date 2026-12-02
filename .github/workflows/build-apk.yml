@@ -31,26 +31,25 @@ jobs:
         working-directory: android
         run: |
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.1.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HandwritingStudio-v1.0.0-APK
-          path: HandwritingStudio-v1.0.0.apk
+          name: HandwritingStudio-v1.0.1-APK
+          path: HandwritingStudio-v1.0.1.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: "HandwritingStudio v1.0.0 (패드용 필기체 과제 스튜디오 APK)"
+          tag_name: v1.0.1
+          name: "HandwritingStudio v1.0.1 (PC 서버 불필요 · 패드 단독 실행 APK)"
           body: |
-            ### ✍️ HandwritingStudio v1.0.0 (`HandwritingStudio-v1.0.0.apk`)
-            - 한국어 · English · Қазақша 필기체 수집 및 충분도 판별
-            - 스타일러스 펜 전용 모드(팜 리젝션) 지원
-            - PDF 빈칸 자동 분석, 드래그 이동/크기 조절, 필기체 합성 미리보기 및 PDF 내보내기
-            - ChatGPT 2중 영역 감지 JSON 프롬프트 & Custom GPT 지침서 내장
-            - GitHub Releases 기반 온라인 업데이트 알림 지원
-          files: HandwritingStudio-v1.0.0.apk
+            ### ✍️ HandwritingStudio v1.0.1 (`HandwritingStudio-v1.0.1.apk`)
+            - **패드 단독 로컬 실행 지원:** PC 서버 실행 및 Wi-Fi 연결 없이 태블릿 자체에서 PDF 분석·필기체 합성·PDF 저장까지 모두 동작합니다.
+            - 한국어(자모 조합)·English·Қазақша 필기체 수집 및 충분도 판별
+            - 스타일러스 펜 전용 모드(팜 리젝션) & ChatGPT 2중 영역 감지 JSON 연동
+            - GitHub Releases 기반 앱 내 업데이트 알림 지원
+          files: HandwritingStudio-v1.0.1.apk
           prerelease: false
           make_latest: true

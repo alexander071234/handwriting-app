@@ -1,0 +1,18 @@
+{
+  "name": "필기체 과제 스튜디오",
+  "short_name": "필기체과제",
+  "description": "한국어·영어·카자흐어 필기체 수집 및 PDF 과제 작성 패드 앱",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6fb",
+  "theme_color": "#3b66f5",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
