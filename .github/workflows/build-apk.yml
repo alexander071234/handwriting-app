@@ -31,24 +31,24 @@ jobs:
         working-directory: android
         run: |
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.10.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.11.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HandwritingStudio-v1.0.10-APK
-          path: HandwritingStudio-v1.0.10.apk
+          name: HandwritingStudio-v1.0.11-APK
+          path: HandwritingStudio-v1.0.11.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.10
-          name: "HandwritingStudio v1.0.10 (인앱 직접 다운로드/설치 · 구버전 릴리스 자동 정리)"
+          tag_name: v1.0.11
+          name: "HandwritingStudio v1.0.11 (인앱 직접 다운로드/설치 · 구버전 릴리스 자동 정리)"
           body: |
-            ### ✍️ HandwritingStudio v1.0.10 (`HandwritingStudio-v1.0.10.apk`)
+            ### ✍️ HandwritingStudio v1.0.11 (`HandwritingStudio-v1.0.11.apk`)
             - **인앱 덮어쓰기 업데이터:** 크롬으로 이동하지 않고 앱 안에서 캐시 파일(`HandwritingStudio-update.apk`) 하나에 덮어쓰기로 받아 바로 설치합니다.
             - **GitHub Releases 1개 유지:** 새 버전 배포 시 이전 릴리스와 태그를 자동으로 정리합니다.
-          files: HandwritingStudio-v1.0.10.apk
+          files: HandwritingStudio-v1.0.11.apk
           prerelease: false
           make_latest: true
 
@@ -56,4 +56,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release list --limit 50 --json tagName -q '.[].tagName' | grep -v '^v1\.0\.10$' | xargs -r -n1 gh release delete --yes --cleanup-tag || true
+          for tag in $(gh release list --limit 50 --json tagName --jq '.[] | select(.tagName != "v1.0.11") | .tagName'); do
+            gh release delete "$tag" --yes --cleanup-tag || true
+          done
