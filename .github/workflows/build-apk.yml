@@ -31,22 +31,22 @@ jobs:
         working-directory: android
         run: |
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.7.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.8.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HandwritingStudio-v1.0.7-APK
-          path: HandwritingStudio-v1.0.7.apk
+          name: HandwritingStudio-v1.0.8-APK
+          path: HandwritingStudio-v1.0.8.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.7
-          name: "HandwritingStudio v1.0.7 (단어 간 띄어쓰기 간격 자연스럽게 보정)"
+          tag_name: v1.0.8
+          name: "HandwritingStudio v1.0.8 (괄호 앞 텍스트 겹침 현상 완벽 해결)"
           body: |
-            ### ✍️ HandwritingStudio v1.0.7 (`HandwritingStudio-v1.0.7.apk`)
-            - **단어 간 띄어쓰기 간격 확장 (`0.22*fs` → `0.44*fs`):** 단어 내부 글자 간격은 쫀쫀하게 유지하면서, 단어와 단어 사이가 명확하고 자연스럽게 구분됩니다.
-          files: HandwritingStudio-v1.0.7.apk
+            ### ✍️ HandwritingStudio v1.0.8 (`HandwritingStudio-v1.0.8.apk`)
+            - **괄호 `(` `)` 위치 직접 탐색(`TextPosition.unicode`):** `문장 (     )` 형태에서 앞 문장 위에 겹치지 않고 정확히 `(` 뒤부터 `)` 앞까지만 작성 영역으로 감지합니다.
+          files: HandwritingStudio-v1.0.8.apk
           prerelease: false
           make_latest: true

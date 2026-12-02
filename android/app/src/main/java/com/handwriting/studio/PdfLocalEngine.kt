@@ -238,48 +238,44 @@ class PdfLocalEngine(
         } catch (_: Exception) {
         }
 
-        // 2. Blank lines (exact paren/underscore bounds) & label spaces
+        // 2. Blank lines (exact paren/underscore bounds via TextPosition.unicode) & label spaces
         for (idx in lines.indices) {
             val line = lines[idx]
-            val uMatch = underscoreRegex.find(line.rawText)
-            if (uMatch != null) {
-                var bx0 = line.x0
-                var bx1 = max(line.x1, line.x0 + 120f)
-                val pos = line.positions
-                if (uMatch.range.last < pos.size) {
-                    val sPos = pos[uMatch.range.first]
-                    val ePos = pos[uMatch.range.last]
-                    bx0 = sPos.xDirAdj
-                    bx1 = ePos.xDirAdj + ePos.widthDirAdj
-                    val matchedStr = uMatch.value
-                    if (matchedStr.startsWith("(") || matchedStr.startsWith("（") || matchedStr.startsWith("[")) {
-                        bx0 += sPos.widthDirAdj + 3f
-                    }
-                    if (matchedStr.endsWith(")") || matchedStr.endsWith("）") || matchedStr.endsWith("]")) {
-                        bx1 = ePos.xDirAdj - 3f
-                    }
-                }
-                if (bx1 - bx0 > 28f) {
-                    add(bx0, max(0f, line.y0 - 4f), bx1, line.y1 + 3f, "밑줄/빈칸 영역", "blank_line", 0.92, 14)
-                }
+
+            // 2a. Direct "(" ... ")" inside the same LineBox
+            val openTp = line.positions.firstOrNull { it.unicode == "(" || it.unicode == "（" || it.unicode == "[" }
+            val closeTp = line.positions.lastOrNull { it.unicode == ")" || it.unicode == "）" || it.unicode == "]" }
+            if (openTp != null && closeTp != null && closeTp.xDirAdj > openTp.xDirAdj + 35f) {
+                val bx0 = openTp.xDirAdj + openTp.widthDirAdj + 4f
+                val bx1 = closeTp.xDirAdj - 4f
+                add(bx0, max(0f, line.y0 - 4f), bx1, line.y1 + 3f, "괄호 빈칸 영역", "blank_line", 0.95, 14)
                 continue
             }
 
-            // Split "( ... )" across adjacent chunks on the same line
-            val openIdx = line.rawText.lastIndexOf('(')
-            if (openIdx >= 0 && line.rawText.indexOf(')', openIdx) < 0 && openIdx < line.positions.size) {
-                val openPos = line.positions[openIdx]
-                val nextSameLine = lines.drop(idx + 1).firstOrNull {
-                    abs(it.y0 - line.y0) < 8f && it.x0 > openPos.xDirAdj + 40f && it.text.startsWith(")")
+            // 2b. Split "(" ... ")" across adjacent LineBoxes on the same horizontal line
+            if (openTp != null && closeTp == null) {
+                val nextCloseTp = lines.drop(idx + 1)
+                    .filter { abs(it.y0 - line.y0) < 8f }
+                    .flatMap { it.positions }
+                    .firstOrNull { (it.unicode == ")" || it.unicode == "）" || it.unicode == "]") && it.xDirAdj > openTp.xDirAdj + 35f }
+                if (nextCloseTp != null) {
+                    val bx0 = openTp.xDirAdj + openTp.widthDirAdj + 4f
+                    val bx1 = nextCloseTp.xDirAdj - 4f
+                    add(bx0, max(0f, line.y0 - 4f), bx1, line.y1 + 3f, "괄호 빈칸 영역", "blank_line", 0.95, 14)
+                    continue
                 }
-                if (nextSameLine != null) {
-                    val bx0 = openPos.xDirAdj + openPos.widthDirAdj + 3f
-                    val bx1 = nextSameLine.x0 - 3f
-                    if (bx1 - bx0 > 35f) {
-                        add(bx0, max(0f, line.y0 - 4f), bx1, line.y1 + 3f, "괄호 빈칸 영역", "blank_line", 0.93, 14)
-                        continue
-                    }
+            }
+
+            // 2c. Underscore blanks "_____"
+            val uMatch = underscoreRegex.find(line.rawText)
+            if (uMatch != null) {
+                val underTps = line.positions.filter { it.unicode == "_" }
+                val bx0 = underTps.firstOrNull()?.xDirAdj ?: line.x0
+                val bx1 = underTps.lastOrNull()?.let { it.xDirAdj + it.widthDirAdj } ?: max(line.x1, line.x0 + 120f)
+                if (bx1 - bx0 > 28f) {
+                    add(bx0, max(0f, line.y0 - 4f), bx1, line.y1 + 3f, "밑줄 빈칸 영역", "blank_line", 0.92, 14)
                 }
+                continue
             }
 
             val m = labelRegex.find(line.text)
