@@ -1,0 +1,1 @@
+# HandwritingApp backend package

@@ -1,0 +1,56 @@
+name: Build & Release HandwritingStudio APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.0.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HandwritingStudio-v1.0.0-APK
+          path: HandwritingStudio-v1.0.0.apk
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: "HandwritingStudio v1.0.0 (패드용 필기체 과제 스튜디오 APK)"
+          body: |
+            ### ✍️ HandwritingStudio v1.0.0 (`HandwritingStudio-v1.0.0.apk`)
+            - 한국어 · English · Қазақша 필기체 수집 및 충분도 판별
+            - 스타일러스 펜 전용 모드(팜 리젝션) 지원
+            - PDF 빈칸 자동 분석, 드래그 이동/크기 조절, 필기체 합성 미리보기 및 PDF 내보내기
+            - ChatGPT 2중 영역 감지 JSON 프롬프트 & Custom GPT 지침서 내장
+            - GitHub Releases 기반 온라인 업데이트 알림 지원
+          files: HandwritingStudio-v1.0.0.apk
+          prerelease: false
+          make_latest: true
