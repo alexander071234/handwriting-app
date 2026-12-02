@@ -3,8 +3,10 @@ package com.handwriting.studio
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -19,6 +21,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONArray
 import org.json.JSONObject
@@ -158,9 +161,9 @@ class MainActivity : AppCompatActivity() {
                         if (!isFinishing) {
                             AlertDialog.Builder(this)
                                 .setTitle("새 APK 업데이트 (v$tag)")
-                                .setMessage("최신 버전이 출시되었습니다. 다운로드하여 업데이트할까요?")
+                                .setMessage("최신 버전이 출시되었습니다. 앱 안에서 바로 받아 설치할까요?")
                                 .setPositiveButton("업데이트") { _, _ ->
-                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)))
+                                    downloadAndInstallApk(apkUrl)
                                 }
                                 .setNegativeButton("나중에", null)
                                 .show()
@@ -176,6 +179,67 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread {
                         Toast.makeText(this, "버전 확인 실패: 인터넷 연결을 확인하세요.", Toast.LENGTH_SHORT).show()
                     }
+                }
+            }
+        }
+    }
+
+    private fun downloadAndInstallApk(apkUrl: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "앱 내 설치를 위해 '출처 허용'을 켠 뒤 다시 업데이트를 눌러주세요.", Toast.LENGTH_LONG).show()
+            val permIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            startActivity(permIntent)
+            return
+        }
+
+        val progressDialog = AlertDialog.Builder(this)
+            .setTitle("업데이트 다운로드 중")
+            .setMessage("잠시만 기다려 주세요...")
+            .setCancelable(false)
+            .show()
+
+        thread {
+            try {
+                val apkFile = File(cacheDir, "HandwritingStudio-update.apk")
+                if (apkFile.exists()) apkFile.delete()
+
+                var currentUrl = apkUrl
+                var conn = URL(currentUrl).openConnection() as HttpURLConnection
+                conn.instanceFollowRedirects = true
+                conn.connectTimeout = 10000
+                conn.readTimeout = 30000
+                var code = conn.responseCode
+                // Follow cross-protocol/CDN redirects manually if needed
+                var redirects = 0
+                while ((code == HttpURLConnection.HTTP_MOVED_TEMP || code == HttpURLConnection.HTTP_MOVED_PERM || code == 307 || code == 308) && redirects < 5) {
+                    currentUrl = conn.getHeaderField("Location")
+                    conn.disconnect()
+                    conn = URL(currentUrl).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 10000
+                    conn.readTimeout = 30000
+                    code = conn.responseCode
+                    redirects++
+                }
+                if (code != 200) error("HTTP $code")
+
+                conn.inputStream.use { input ->
+                    apkFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                conn.disconnect()
+
+                runOnUiThread {
+                    if (!isFinishing) progressDialog.dismiss()
+                    val contentUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(contentUri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(installIntent)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing) progressDialog.dismiss()
+                    Toast.makeText(this, "다운로드 실패: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }
