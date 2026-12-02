@@ -125,6 +125,36 @@ class HandwritingEngine(private val context: Context) {
         return CharsetsAndSufficiency.evaluateProfileSufficiency(counts, profileId)
     }
 
+    @Synchronized
+    fun exportRawGlyphsJson(profileId: String = "default"): String {
+        val file = glyphsFile(profileId)
+        return if (file.exists()) file.readText(Charsets.UTF_8) else "{}"
+    }
+
+    @Synchronized
+    fun importRawGlyphsJson(profileId: String = "default", rawJson: String): Int {
+        val incoming = JSONObject(rawJson)
+        val file = glyphsFile(profileId)
+        val current = if (file.exists()) {
+            try { JSONObject(file.readText(Charsets.UTF_8)) } catch (_: Exception) { JSONObject() }
+        } else JSONObject()
+
+        var added = 0
+        val keys = incoming.keys()
+        while (keys.hasNext()) {
+            val ch = keys.next()
+            val arr = incoming.optJSONArray(ch) ?: continue
+            val existing = current.optJSONArray(ch) ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                existing.put(arr.getJSONObject(i))
+                added += 1
+            }
+            current.put(ch, existing)
+        }
+        saveRawJson(profileId, current)
+        return added
+    }
+
     private fun normalizeBbox(strokes: List<Stroke>): List<Stroke> {
         var minX = 1f; var maxX = 0f; var minY = 1f; var maxY = 0f
         var any = false

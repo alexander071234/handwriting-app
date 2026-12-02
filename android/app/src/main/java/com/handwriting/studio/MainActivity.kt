@@ -194,6 +194,48 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun exportGlyphsBackup(): String {
+            return try {
+                val raw = handwriting.exportRawGlyphsJson("default")
+                val fileName = "handwriting_backup.json"
+                val bytes = raw.toByteArray(Charsets.UTF_8)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+                        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+                    dir.mkdirs()
+                    File(dir, fileName).writeBytes(bytes)
+                }
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "다운로드 폴더에 백업 저장됨: $fileName", Toast.LENGTH_LONG).show()
+                }
+                JSONObject().put("ok", true).put("filename", fileName).toString()
+            } catch (e: Exception) {
+                JSONObject().put("error", e.message ?: "백업 실패").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun importGlyphsBackup(rawJson: String): String {
+            return try {
+                val added = handwriting.importRawGlyphsJson("default", rawJson)
+                JSONObject().apply {
+                    put("added", added)
+                    put("status", handwriting.getProfileStatus("default"))
+                }.toString()
+            } catch (e: Exception) {
+                JSONObject().put("error", e.message ?: "복원 실패").toString()
+            }
+        }
+
+        @JavascriptInterface
         fun renderPreview(
             text: String,
             inkColor: String,

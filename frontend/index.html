@@ -66,8 +66,11 @@
               <button class="lang-tab" data-lang="kk">Қазақша</button>
             </div>
           </div>
-          <div class="quick-actions">
+          <div class="quick-actions" style="display:flex; gap:6px; flex-wrap:wrap;">
             <button id="btn-next-missing" class="btn btn-primary btn-sm">다음 미입력 글자로 이동 →</button>
+            <button id="btn-backup-glyphs" class="btn btn-secondary btn-sm">💾 필기체 백업</button>
+            <button id="btn-restore-glyphs" class="btn btn-secondary btn-sm">📂 복원</button>
+            <input id="glyph-restore-input" type="file" accept="application/json,.json" class="hidden" />
           </div>
           <div id="charset-groups" class="charset-groups"></div>
         </div>
@@ -206,13 +209,14 @@
               <button id="btn-copy-gpt-prompt" class="btn btn-secondary btn-sm">📋 질문 복사</button>
               <button id="btn-open-chatgpt" class="btn btn-primary btn-sm">🌐 복사 후 ChatGPT</button>
             </div>
-            <textarea id="gpt-response-input" rows="4" placeholder="ChatGPT가 준 JSON 또는 [#1] 답변을 여기에 붙여넣으세요..."></textarea>
+            <textarea id="gpt-response-input" rows="4" placeholder="ChatGPT 답변을 복사한 뒤 아래 '클립보드 바로 적용'을 누르거나 여기에 붙여넣으세요..."></textarea>
             <div class="gpt-apply-row">
               <select id="gpt-apply-mode">
                 <option value="merge">기존과 병합 (누락 추가 + 채우기)</option>
                 <option value="replace">GPT 결과로 영역 전체 교체</option>
               </select>
-              <button id="btn-apply-gpt" class="btn btn-success btn-sm">📥 일괄 적용</button>
+              <button id="btn-paste-apply-gpt" class="btn btn-primary btn-sm">📋 클립보드 바로 적용</button>
+              <button id="btn-apply-gpt" class="btn btn-success btn-sm">📥 적용</button>
             </div>
           </div>
         </div>

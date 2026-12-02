@@ -753,7 +753,8 @@ const CUSTOM_GPT_INSTRUCTIONS = `당신은 '필기체 과제 스튜디오' 앱 �
 - 손글씨로 PDF에 그려지므로 **굵게**, ## 제목, - 목록 기호 같은 마크다운 문법을 절대 쓰지 마세요.
 - 박스 크기(w, h)에 맞는 적절한 길이로 작성하세요.
 
-3. 출력 형식 (반드시 순수 JSON 배열 코드블록 1개만 출력):
+3. 출력 형식 (매우 중요):
+- 수정 사항이나 추가 영역까지 모두 합쳐서 **반드시 단 1개의 JSON 배열 코드블록**만 출력하세요. (배열을 2개 이상으로 나누거나 앞뒤 설명문을 쓰지 마세요.)
 \`\`\`json
 [
   {
@@ -813,8 +814,8 @@ function buildGptPrompt() {
 
   const lines = [
     `첨부한 과제 PDF를 읽고 ${langInstr} 답안을 작성해 주세요.`,
-    "1차로 앱이 감지한 영역 목록은 아래와 같습니다. 누락된 빈칸/서술 영역이 있다면 좌표(0~1 비율)를 추가해 2중으로 체크하고, 모든 영역의 답안을 아래 JSON 배열 형식으로만 출력해 주세요.",
-    "주의: 손글씨 변환용이므로 마크다운 기호(**, ##)를 쓰지 마세요.\n",
+    "1차로 앱이 감지한 영역 목록은 아래와 같습니다. 누락된 빈칸/서술 영역이 있다면 좌표(0~1 비율)를 추가해 2중으로 체크해 주세요.",
+    "중요 규칙: (1) 손글씨 변환용이므로 마크다운 기호(**, ##) 금지, (2) 수정/추가분까지 모두 합쳐서 반드시 단 1개의 JSON 배열 코드블록만 출력하세요. (배열을 2개로 나누거나 설명문을 쓰지 마세요.)\n",
     "[1차 감지 영역]",
     JSON.stringify(detectedSummary, null, 2),
   ];
@@ -876,23 +877,97 @@ $("#btn-open-chatgpt").addEventListener("click", async () => {
   window.open("https://chatgpt.com/", "_blank", "noopener");
 });
 
-function _tryParseGptJson(raw) {
-  const codeMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = codeMatch ? codeMatch[1].trim() : raw;
-  const arrMatch = candidate.match(/\[[\s\S]*\]/);
-  if (!arrMatch) return null;
-  try {
-    const parsed = JSON.parse(arrMatch[0]);
-    return Array.isArray(parsed) ? parsed : null;
-  } catch (_) {
-    return null;
-  }
+function _cleanGptNoise(raw) {
+  return raw
+    .replace(/^\s*\d+\s*초\s*동안\s*생각함.*$/gim, "")
+    .replace(/^\s*Thought\s+for\s+[\d.]+\s*(?:s|sec|seconds|m|min).*$/gim, "")
+    .replace(/^\s*ChatGPT의\s*말\s*[:：]?\s*$/gim, "")
+    .replace(/&#x20;/g, " ")
+    .replace(/\\\[/g, "[")
+    .replace(/\\\]/g, "]")
+    .replace(/[“”]/g, '"')
+    .trim();
 }
 
-$("#btn-apply-gpt").addEventListener("click", () => {
-  const raw = $("#gpt-response-input").value.trim();
+function _tryParseGptJson(raw) {
+  const cleaned = _cleanGptNoise(raw);
+  const allItems = [];
+  let i = 0;
+
+  while (i < cleaned.length) {
+    if (cleaned[i] !== "[") {
+      i += 1;
+      continue;
+    }
+    let depth = 0;
+    let inStr = false;
+    let escaped = false;
+    let endIdx = -1;
+
+    for (let j = i; j < cleaned.length; j++) {
+      const ch = cleaned[j];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\" && inStr) {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inStr = !inStr;
+        continue;
+      }
+      if (inStr) continue;
+      if (ch === "[") depth += 1;
+      else if (ch === "]") {
+        depth -= 1;
+        if (depth === 0) {
+          endIdx = j;
+          break;
+        }
+      }
+    }
+
+    if (endIdx > i) {
+      const slice = cleaned.slice(i, endIdx + 1).replace(/,\s*([\]}])/g, "$1");
+      try {
+        const parsed = JSON.parse(slice);
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            if (item && typeof item === "object") allItems.push(item);
+          }
+          i = endIdx + 1;
+          continue;
+        }
+      } catch (_) {}
+    }
+    i += 1;
+  }
+
+  if (allItems.length === 0) return null;
+
+  // Deduplicate if GPT output a second corrected array for same id or label
+  const merged = [];
+  for (const item of allItems) {
+    const matchIdx = merged.findIndex(
+      (m) =>
+        (item.id && m.id && item.id === m.id) ||
+        (item.label && m.label && item.label === m.label && item.page === m.page)
+    );
+    if (matchIdx >= 0) {
+      merged[matchIdx] = { ...merged[matchIdx], ...item };
+    } else {
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+function applyGptResponse(rawInput) {
+  const raw = _cleanGptNoise(rawInput || "");
   if (!raw) {
-    showToast("GPT의 답변을 먼저 붙여넣어 주세요.");
+    showToast("GPT의 답변을 먼저 복사하거나 붙여넣어 주세요.");
     return;
   }
 
@@ -970,6 +1045,61 @@ $("#btn-apply-gpt").addEventListener("click", () => {
   renderRegionsOverlay();
   renderRegionsList();
   showToast(`${applied}개 영역에 GPT 답안이 자동 입력되었습니다!`);
+}
+
+$("#btn-apply-gpt").addEventListener("click", () => {
+  applyGptResponse($("#gpt-response-input").value);
+});
+
+$("#btn-paste-apply-gpt").addEventListener("click", async () => {
+  try {
+    const clip = await navigator.clipboard.readText();
+    if (!clip || !clip.trim()) {
+      showToast("클립보드가 비어 있습니다. ChatGPT에서 답변을 먼저 복사해 주세요.");
+      return;
+    }
+    $("#gpt-response-input").value = clip;
+    applyGptResponse(clip);
+  } catch (_) {
+    $("#gpt-response-input").focus();
+    showToast("자동 읽기 권한이 제한되어 입력창을 선택했습니다. 붙여넣기 후 '적용'을 눌러주세요.");
+  }
+});
+
+// --- Handwriting Backup & Restore ---
+$("#btn-backup-glyphs").addEventListener("click", () => {
+  if (window.LocalStudio?.exportGlyphsBackup) {
+    const res = JSON.parse(window.LocalStudio.exportGlyphsBackup());
+    if (res.error) showToast(`백업 실패: ${res.error}`);
+    else showToast(`필기체 백업 완료: ${res.filename}`);
+  } else {
+    showToast("패드 APK 앱에서 백업을 지원합니다.");
+  }
+});
+
+$("#btn-restore-glyphs").addEventListener("click", () => {
+  $("#glyph-restore-input").click();
+});
+
+$("#glyph-restore-input").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    if (window.LocalStudio?.importGlyphsBackup) {
+      const res = JSON.parse(window.LocalStudio.importGlyphsBackup(text));
+      if (res.error) throw new Error(res.error);
+      state.status = res.status;
+      renderSufficiency();
+      renderCharsetGroups();
+      showToast(`필기체 ${res.added}개 샘플이 복원되었습니다!`);
+    } else {
+      showToast("패드 APK 앱에서 복원을 지원합니다.");
+    }
+  } catch (err) {
+    showToast(`복원 실패: ${err.message}`);
+  }
+  e.target.value = "";
 });
 
 $("#btn-lan-url").addEventListener("click", async () => {

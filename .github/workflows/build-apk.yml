@@ -31,24 +31,24 @@ jobs:
         working-directory: android
         run: |
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.3.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HandwritingStudio-v1.0.2-APK
-          path: HandwritingStudio-v1.0.2.apk
+          name: HandwritingStudio-v1.0.3-APK
+          path: HandwritingStudio-v1.0.3.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2
-          name: "HandwritingStudio v1.0.2 (고정 서명 키 적용 · 이후 무충돌 덮어쓰기 업데이트)"
+          tag_name: v1.0.3
+          name: "HandwritingStudio v1.0.3 (다중 JSON 파싱 · 원클릭 클립보드 적용 · 필기체 백업/복원)"
           body: |
-            ### ✍️ HandwritingStudio v1.0.2 (`HandwritingStudio-v1.0.2.apk`)
-            - **고정 서명 키(`studio-signing.p12`) 적용:** GitHub Actions 빌드마다 서명이 달라져 기존 앱과 충돌하던 문제를 해결했습니다.
-            - *(안내: 이전 `v1.0.0` 또는 `v1.0.1`이 설치된 경우 이번 1회만 기존 앱을 삭제한 뒤 `v1.0.2`를 설치해 주세요. 이후 버전부터는 삭제 없이 바로 덮어쓰기 업데이트됩니다!)*
-            - PC 서버 불필요 · 패드 단독 실행 지원
-          files: HandwritingStudio-v1.0.2.apk
+            ### ✍️ HandwritingStudio v1.0.3 (`HandwritingStudio-v1.0.3.apk`)
+            - **GPT 다중 JSON 배열·노이즈 완벽 파싱:** 여러 JSON 배열, `"N초 동안 생각함"` 문구, 이스케이프 문자 등이 섞여도 모두 자동 정리·병합합니다.
+            - **📋 클립보드 바로 적용 버튼:** 복사한 GPT 답변을 입력창 터치 없이 원클릭으로 붙여넣고 즉시 적용합니다.
+            - **💾 필기체 백업 / 📂 복원 기능 추가** (고정 서명 키 유지로 기존 학습 필기체는 업데이트 시 그대로 보존됩니다).
+          files: HandwritingStudio-v1.0.3.apk
           prerelease: false
           make_latest: true
