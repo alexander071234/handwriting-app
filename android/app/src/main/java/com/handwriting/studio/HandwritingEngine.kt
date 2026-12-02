@@ -250,14 +250,18 @@ class HandwritingEngine(private val context: Context) {
     }
 
     private fun advanceFactor(ch: Char): Float = when {
-        ch == ' ' -> 0.30f
-        isWideChar(ch) -> 0.88f
-        ch in "ilI1.,!':;|іІ" -> 0.28f
-        ch in "mwMWшщШЩжЖюЮ" -> 0.68f
-        ch.isUpperCase() -> 0.54f
-        else -> 0.44f
+        ch == ' ' -> 0.24f
+        isWideChar(ch) -> 0.86f
+        ch in "ilI1.,!':;|іІ" -> 0.22f
+        ch in "mwMWшщШЩжЖюЮ" -> 0.62f
+        ch.isUpperCase() -> 0.48f
+        else -> 0.38f
     }
 
+    /**
+     * Normalize glyph so x starts at 0..targetW and y is measured relative to baseline (0.0 = baseline, negative = above).
+     * Returns (normalizedStrokes, targetW).
+     */
     private fun normalizeGlyphForTypography(strokes: List<Stroke>, ch: Char): Pair<List<Stroke>, Float> {
         var minX = 1f; var maxX = 0f; var minY = 1f; var maxY = 0f
         var any = false
@@ -274,27 +278,36 @@ class HandwritingEngine(private val context: Context) {
         if (isWideChar(ch)) {
             val scale = max(spanX, spanY)
             val padX = (scale - spanX) / 2f
-            val padY = (scale - spanY) / 2f
+            val targetH = 0.84f
             val norm = strokes.map { s ->
-                s.map { pt -> floatArrayOf((pt[0] - minX + padX) / scale, (pt[1] - minY + padY) / scale, pt[2]) }
+                s.map { pt ->
+                    val nx = ((pt[0] - minX + padX) / scale) * 0.84f
+                    val ny = -targetH + ((pt[1] - minY) / spanY) * targetH
+                    floatArrayOf(nx, ny, pt[2])
+                }
             }
-            return norm to 0.86f
+            return norm to 0.84f
         }
 
-        val (topY, targetH) = when {
-            ch in ".,;:'\"" -> 0.72f to 0.18f
-            ch == '-' -> 0.56f to 0.10f
-            ch.isUpperCase() || ch.isDigit() || ch in "bdfhklt!?()бвдйё" -> 0.14f to 0.74f
-            ch in "gjpqyруфцщғқңұү" -> 0.34f to 0.70f
-            else -> 0.34f to 0.54f
+        // (bottomOffsetFromBaseline, height)
+        val (bottomOffset, targetH) = when {
+            ch in ".,;:" -> 0.0f to 0.14f
+            ch in "'\"" -> -0.58f to 0.18f
+            ch == '-' -> -0.26f to 0.08f
+            ch.isUpperCase() || ch.isDigit() || ch in "bdfhklt!?()бвдйё" -> 0.0f to 0.74f
+            ch in "gjpqyруф" -> 0.15f to 0.68f
+            else -> 0.0f to 0.54f
         }
 
+        val maxW = if (ch in "mwMWшщШЩжЖюЮ") 0.72f else 0.54f
         val rawW = (spanX / spanY) * targetH
-        val targetW = rawW.coerceIn(0.18f, 0.82f)
+        val targetW = rawW.coerceIn(0.14f, maxW)
+        val topOffset = bottomOffset - targetH
+
         val norm = strokes.map { s ->
             s.map { pt ->
                 val nx = ((pt[0] - minX) / spanX) * targetW
-                val ny = topY + ((pt[1] - minY) / spanY) * targetH
+                val ny = topOffset + ((pt[1] - minY) / spanY) * targetH
                 floatArrayOf(nx, ny, pt[2])
             }
         }
@@ -397,48 +410,45 @@ class HandwritingEngine(private val context: Context) {
         for (line in lines) {
             if (y + fs * 0.85f > h) break
             var x = padX
-            val lineDriftY = (rng.nextFloat() * 0.05f - 0.025f) * fs * jitter
+            val baselineY = y + fs * 0.84f
             for (ch in line) {
                 val chStr = ch.toString()
                 if (ch == ' ') {
-                    x += fs * 0.28f + (rng.nextFloat() * 0.04f - 0.02f) * fs * jitter
+                    x += fs * 0.22f + (rng.nextFloat() * 0.02f - 0.01f) * fs * jitter
                     continue
                 }
 
                 val rawStrokes = pickStrokes(glyphs, chStr, rng) ?: composeHangul(chStr, glyphs, rng)
-                val jx = (rng.nextFloat() * 0.04f - 0.02f) * fs * jitter
-                val jy = lineDriftY + (rng.nextFloat() * 0.06f - 0.03f) * fs * jitter
-                val scaleJ = 1f + (rng.nextFloat() * 0.08f - 0.04f) * jitter
-                val angle = (rng.nextFloat() * 0.08f - 0.04f) * jitter
+                val jx = (rng.nextFloat() * 0.02f - 0.01f) * fs * jitter
+                val scaleJ = 1f + (rng.nextFloat() * 0.04f - 0.02f) * jitter
+                val angle = (rng.nextFloat() * 0.05f - 0.025f) * jitter
                 val cosA = cos(angle.toDouble()).toFloat()
                 val sinA = sin(angle.toDouble()).toFloat()
 
                 if (rawStrokes != null) {
                     val (normStrokes, normW) = normalizeGlyphForTypography(rawStrokes, ch)
                     val glyphW = fs * normW * scaleJ
-                    val boxH = fs * 0.94f * scaleJ
-                    val cx = x + glyphW * 0.5f + jx
-                    val cy = y + boxH * 0.5f + jy
+                    val anchorX = x + glyphW * 0.5f + jx
                     val baseW = max(1.5f, fs * 0.062f)
 
                     for (s in normStrokes) {
                         for (i in 0 until s.size - 1) {
                             val p1 = s[i]; val p2 = s[i + 1]
                             val lx1 = (p1[0] - normW * 0.5f) * fs * scaleJ
-                            val ly1 = (p1[1] - 0.5f) * boxH
+                            val ly1 = p1[1] * fs * scaleJ
                             val lx2 = (p2[0] - normW * 0.5f) * fs * scaleJ
-                            val ly2 = (p2[1] - 0.5f) * boxH
-                            val rx1 = cx + (lx1 * cosA - ly1 * sinA); val ry1 = cy + (lx1 * sinA + ly1 * cosA)
-                            val rx2 = cx + (lx2 * cosA - ly2 * sinA); val ry2 = cy + (lx2 * sinA + ly2 * cosA)
+                            val ly2 = p2[1] * fs * scaleJ
+                            val rx1 = anchorX + (lx1 * cosA - ly1 * sinA); val ry1 = baselineY + (lx1 * sinA + ly1 * cosA)
+                            val rx2 = anchorX + (lx2 * cosA - ly2 * sinA); val ry2 = baselineY + (lx2 * sinA + ly2 * cosA)
                             val avgP = ((p1[2] + p2[2]) * 0.5f).coerceIn(0.4f, 1.2f)
-                            strokePaint.strokeWidth = max(1.3f, baseW * (0.90f + 0.14f * avgP))
+                            strokePaint.strokeWidth = max(1.3f, baseW * (0.92f + 0.10f * avgP))
                             canvas.drawLine(rx1, ry1, rx2, ry2, strokePaint)
                         }
                     }
-                    x += glyphW + fs * 0.06f + (rng.nextFloat() * 0.02f - 0.01f) * fs * jitter
+                    x += glyphW + fs * 0.025f
                 } else {
                     if (missingSeen.add(chStr)) missing.add(chStr)
-                    canvas.drawText(chStr, x + jx, y + fs * 0.80f + jy, textPaint)
+                    canvas.drawText(chStr, x + jx, baselineY, textPaint)
                     x += fs * advanceFactor(ch)
                 }
             }
