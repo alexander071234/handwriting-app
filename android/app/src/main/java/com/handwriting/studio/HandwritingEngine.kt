@@ -250,9 +250,9 @@ class HandwritingEngine(private val context: Context) {
     }
 
     private fun advanceFactor(ch: Char): Float = when {
-        ch == ' ' -> 0.24f
+        ch == ' ' -> 0.44f
         isWideChar(ch) -> 0.86f
-        ch in "ilI1.,!':;|іІ" -> 0.22f
+        ch in "ilI1.,!':;|іІ" -> 0.24f
         ch in "mwMWшщШЩжЖюЮ" -> 0.62f
         ch.isUpperCase() -> 0.48f
         else -> 0.38f
@@ -414,7 +414,7 @@ class HandwritingEngine(private val context: Context) {
             for (ch in line) {
                 val chStr = ch.toString()
                 if (ch == ' ') {
-                    x += fs * 0.22f + (rng.nextFloat() * 0.02f - 0.01f) * fs * jitter
+                    x += fs * 0.44f + (rng.nextFloat() * 0.04f - 0.02f) * fs * jitter
                     continue
                 }
 
@@ -445,7 +445,7 @@ class HandwritingEngine(private val context: Context) {
                             canvas.drawLine(rx1, ry1, rx2, ry2, strokePaint)
                         }
                     }
-                    x += glyphW + fs * 0.025f
+                    x += glyphW + fs * 0.038f
                 } else {
                     if (missingSeen.add(chStr)) missing.add(chStr)
                     canvas.drawText(chStr, x + jx, baselineY, textPaint)
