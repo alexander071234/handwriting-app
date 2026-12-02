@@ -15,6 +15,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTerminalField
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
 import org.json.JSONArray
@@ -160,7 +161,7 @@ class PdfLocalEngine(
                 endPage = oneBasedPage
             }
 
-            override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
+            override fun writeString(text: String?, textPositions: List<TextPosition>?) {
                 val t = text?.trim() ?: return
                 if (t.isEmpty() || textPositions.isNullOrEmpty()) return
                 var minX = Float.MAX_VALUE
@@ -220,6 +221,7 @@ class PdfLocalEngine(
             if (acro != null) {
                 val targetPage = doc.getPage(pageIndex)
                 for (field in acro.fields) {
+                    if (field !is PDTerminalField) continue
                     for (widget in field.widgets) {
                         if (widget.page == targetPage && widget.rectangle != null) {
                             val r = widget.rectangle
