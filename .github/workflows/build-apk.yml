@@ -31,22 +31,23 @@ jobs:
         working-directory: android
         run: |
           gradle assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.8.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../HandwritingStudio-v1.0.9.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HandwritingStudio-v1.0.8-APK
-          path: HandwritingStudio-v1.0.8.apk
+          name: HandwritingStudio-v1.0.9-APK
+          path: HandwritingStudio-v1.0.9.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.8
-          name: "HandwritingStudio v1.0.8 (괄호 앞 텍스트 겹침 현상 완벽 해결)"
+          tag_name: v1.0.9
+          name: "HandwritingStudio v1.0.9 (저장 파일명 편집 기능 · 원본명 기본값 · 자간 미세 여백 보정)"
           body: |
-            ### ✍️ HandwritingStudio v1.0.8 (`HandwritingStudio-v1.0.8.apk`)
-            - **괄호 `(` `)` 위치 직접 탐색(`TextPosition.unicode`):** `문장 (     )` 형태에서 앞 문장 위에 겹치지 않고 정확히 `(` 뒤부터 `)` 앞까지만 작성 영역으로 감지합니다.
-          files: HandwritingStudio-v1.0.8.apk
+            ### ✍️ HandwritingStudio v1.0.9 (`HandwritingStudio-v1.0.9.apk`)
+            - **저장 파일명 편집 기능:** `handwritten_` 접두사를 제거하고 업로드한 PDF의 원본 파일명을 기본값으로 채우며, 내보내기 전에 상단 입력창에서 원하는 파일명으로 바로 바꿀 수 있습니다.
+            - **글자 간 미세 여백 보정 (`0.038*fs` → `0.052*fs`):** `қ, ң, ғ` 등 꼬리가 있는 글자가 옆 글자와 살짝 스치지 않도록 미세 간격을 보정했습니다.
+          files: HandwritingStudio-v1.0.9.apk
           prerelease: false
           make_latest: true

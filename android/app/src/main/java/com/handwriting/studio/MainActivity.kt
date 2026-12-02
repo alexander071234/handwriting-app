@@ -316,7 +316,8 @@ class MainActivity : AppCompatActivity() {
             jitter: Double
         ): String {
             return try {
-                val outName = "handwritten_${filename.ifBlank { "output.pdf" }}"
+                val baseName = filename.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "output.pdf" }
+                val outName = if (baseName.lowercase().endsWith(".pdf")) baseName else "$baseName.pdf"
                 val missing = pdfEngine.exportHandwrittenPdfToDownloads(
                     docId, outName, JSONArray(regionsJson), inkColor, jitter.toFloat()
                 )

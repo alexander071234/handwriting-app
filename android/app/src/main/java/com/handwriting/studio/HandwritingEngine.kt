@@ -445,7 +445,7 @@ class HandwritingEngine(private val context: Context) {
                             canvas.drawLine(rx1, ry1, rx2, ry2, strokePaint)
                         }
                     }
-                    x += glyphW + fs * 0.038f
+                    x += glyphW + fs * 0.052f
                 } else {
                     if (missingSeen.add(chStr)) missing.add(chStr)
                     canvas.drawText(chStr, x + jx, baselineY, textPaint)

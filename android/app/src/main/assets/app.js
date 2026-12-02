@@ -366,6 +366,7 @@ function _applyAnalyzedPdf(data) {
   state.selectedRegionId = state.regions[0]?.id || null;
 
   $("#pdf-filename").textContent = `${data.filename} (${data.page_count}페이지 · ${state.regions.length}개 영역 감지됨)`;
+  $("#pdf-export-filename").value = data.filename || "output.pdf";
   $("#pdf-workspace").classList.remove("hidden");
   $("#btn-export-pdf").disabled = false;
   renderPdfPage();
@@ -684,13 +685,17 @@ $("#btn-export-pdf").addEventListener("click", async () => {
     showToast("최소 한 개 이상의 영역에 답안을 입력해 주세요.");
     return;
   }
+  const rawName = ($("#pdf-export-filename").value || state.pdfDoc.filename || "output.pdf").trim();
+  const cleanName = rawName.replace(/[\\/:*?"<>|]/g, "_") || "output.pdf";
+  const outName = cleanName.toLowerCase().endsWith(".pdf") ? cleanName : `${cleanName}.pdf`;
+
   try {
     let missing = [];
     if (window.LocalStudio) {
       const res = JSON.parse(
         window.LocalStudio.exportPdf(
           state.pdfDoc.doc_id,
-          state.pdfDoc.filename || "output.pdf",
+          outName,
           JSON.stringify(state.regions),
           $("#pdf-ink-color").value,
           parseFloat($("#pdf-jitter").value)
@@ -714,7 +719,6 @@ $("#btn-export-pdf").addEventListener("click", async () => {
       const missingHeader = res.headers.get("X-Missing-Chars");
       missing = missingHeader ? JSON.parse(missingHeader) : [];
       const blob = await res.blob();
-      const outName = `handwritten_${state.pdfDoc.filename || "output.pdf"}`;
 
       if (window.AndroidBridge?.saveBase64File) {
         const reader = new FileReader();
